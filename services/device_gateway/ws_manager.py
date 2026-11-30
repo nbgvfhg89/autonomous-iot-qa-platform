@@ -1,13 +1,15 @@
-from collections import deque
+import json
 from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 from fastapi import WebSocket
-from typing import Any, Deque, Dict, List, Optional
+from sqlalchemy import desc, select
+from services.device_gateway.database import AsyncSessionLocal
+from services.device_gateway.models import TelemetryEventModel
 
 
 class TelemetryConnectionManager:
-    def __init__(self, max_history: int = 100):
+    def __init__(self):
         self.active_connections: List[WebSocket] = []
-        self.event_history: Deque[Dict[str, Any]] = deque(maxlen=max_history)
 
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
@@ -18,12 +20,24 @@ class TelemetryConnectionManager:
             self.active_connections.remove(websocket)
 
     async def broadcast_event(self, event: Dict[str, Any]):
+        now = datetime.now(timezone.utc)
         enriched_event = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": now.isoformat(),
             **event,
         }
-        self.event_history.append(enriched_event)
 
+        # Persist telemetry event to PostgreSQL
+        async with AsyncSessionLocal() as session:
+            db_event = TelemetryEventModel(
+                timestamp=now,
+                event_type=event.get("event", "UNKNOWN"),
+                device_id=event.get("device_id", "system"),
+                payload_json=json.dumps(enriched_event),
+            )
+            session.add(db_event)
+            await session.commit()
+
+        # Broadcast to any live WebSocket subscribers
         disconnected = []
         for connection in self.active_connections:
             try:
@@ -33,8 +47,17 @@ class TelemetryConnectionManager:
         for conn in disconnected:
             self.disconnect(conn)
 
-    def get_history(self, device_id: Optional[str] = None, limit: int = 20) -> List[Dict[str, Any]]:
-        events = list(self.event_history)
-        if device_id:
-            events = [e for e in events if e.get("device_id") == device_id]
-        return events[-limit:]
+    async def get_history(self, device_id: Optional[str] = None, limit: int = 20) -> List[Dict[str, Any]]:
+        async with AsyncSessionLocal() as session:
+            stmt = select(TelemetryEventModel).order_by(desc(TelemetryEventModel.id)).limit(limit)
+            if device_id:
+                stmt = (
+                    select(TelemetryEventModel)
+                    .where(TelemetryEventModel.device_id == device_id)
+                    .order_by(desc(TelemetryEventModel.id))
+                    .limit(limit)
+                )
+            result = await session.execute(stmt)
+            rows = result.scalars().all()
+            return [json.loads(row.payload_json) for row in reversed(rows)]
+
