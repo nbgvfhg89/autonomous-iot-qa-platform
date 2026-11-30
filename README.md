@@ -54,7 +54,7 @@ Visit **`http://127.0.0`** to test all endpoints interactively via Swagger UI.
 - [x] **Week 1:** FastAPI Device Gateway, Pydantic Schemas, CRUD Endpoints & Pytest Suite
 - [x] **Week 2:** Real-Time WebSocket Telemetry Stream & Live Event Broadcasting
 - [ ] **Week 3:** PostgreSQL Persistence & Redis State Caching
-- [ ] **Week 4:** Multi-Container Docker Compose & AWS Free Tier Deployment
+- [x] **Week 4:** Multi-Container Docker Compose & AWS Free Tier Deployment
 - [ ] **Month 2:** Parallel Pytest (`xdist`), Locust Load Testing & GitHub Actions CI/CD
 - [ ] **Month 3:** Smart-Home Protocol & Crash-Log RAG Engine (`Qdrant` + `Ragas`)
 - [ ] **Month 4:** Autonomous Self-Healing QA Agent (`LangGraph` + `MCP`)
